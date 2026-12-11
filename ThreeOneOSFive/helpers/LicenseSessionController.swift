@@ -48,7 +48,7 @@ final class LicenseSessionController: ObservableObject {
     @Published private(set) var authorityRevision = 0
     @Published var errorMessage: String?
 
-    private let apiBaseURL = URL(string: "https://api.shafaydash.app/api/apps/ROBO")!
+    private let apiBaseURL = URL(string: "https://shafaydash.app/api/apps/ROBO")!
     private var activationStartURL: URL { apiBaseURL.appendingPathComponent("activation/start") }
     private var activationStatusURL: URL { apiBaseURL.appendingPathComponent("activation/status") }
     private var noticeURL: URL { apiBaseURL.appendingPathComponent("notice") }
