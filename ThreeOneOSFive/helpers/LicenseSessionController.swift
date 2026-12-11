@@ -34,6 +34,8 @@ private struct StoredShafayLicense: Codable {
     let key: String
     let expiresAt: String
     let deviceID: String
+    let accessToken: String
+    let leaseExpiresAt: String
 }
 
 @MainActor
@@ -46,8 +48,10 @@ final class LicenseSessionController: ObservableObject {
     @Published private(set) var authorityRevision = 0
     @Published var errorMessage: String?
 
-    private let verifyURL = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/verify-license")!
-    private let optionsBaseURL = URL(string: "https://shafaykeyauthadmin.lovable.app/api/public/v1/patch/options")!
+    private let apiBaseURL = URL(string: "https://api.shafaydash.app/api/apps/ROBO")!
+    private var activationStartURL: URL { apiBaseURL.appendingPathComponent("activation/start") }
+    private var activationStatusURL: URL { apiBaseURL.appendingPathComponent("activation/status") }
+    private var noticeURL: URL { apiBaseURL.appendingPathComponent("notice") }
     private let storageKey = "robo.shafay.keyauth.v1"
     private var stored: StoredShafayLicense?
     private var started = false
@@ -55,6 +59,7 @@ final class LicenseSessionController: ObservableObject {
     var hasLiveAuthority: Bool {
         guard case .authenticated = state,
               let stored,
+              !stored.accessToken.isEmpty,
               let expiry = Self.parseDate(stored.expiresAt) else {
             return false
         }
@@ -62,7 +67,7 @@ final class LicenseSessionController: ObservableObject {
     }
 
     var serverBaseURL: URL? {
-        URL(string: "https://shafaykeyauthadmin.lovable.app")
+        apiBaseURL
     }
 
     var manifestPublicKey: Data? { nil }
@@ -97,50 +102,105 @@ final class LicenseSessionController: ObservableObject {
         defer { isWorking = false }
 
         do {
-            let deviceID = UIDevice.current.identifierForVendor?.uuidString ?? ""
-            var request = URLRequest(url: verifyURL)
-            request.httpMethod = "POST"
-            request.timeoutInterval = 20
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            request.httpBody = try JSONSerialization.data(withJSONObject: [
-                "key": key,
-                "device_id": deviceID,
-                "product_identifier": "freefire"
+            let identity = DeviceStamp()
+            let deviceID = try identity.installationID()
+            let deviceHWID = DeviceHWID.value
+            let deviceModel = UIDevice.current.model
+            let osVersion = UIDevice.current.systemVersion
+            let publicKey = try identity.publicKeyBase64()
+
+            var startRequest = URLRequest(url: activationStartURL)
+            startRequest.httpMethod = "POST"
+            startRequest.timeoutInterval = 20
+            startRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            startRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+            startRequest.setValue("robo", forHTTPHeaderField: "x-vita-product")
+            startRequest.httpBody = try JSONSerialization.data(withJSONObject: [
+                "license_key": key,
+                "device_hwid": deviceHWID,
+                "device_model": deviceModel,
+                "os_version": osVersion,
+                "public_key": publicKey,
+                "public_key_format": "p256-x963-base64"
             ])
 
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw LicenseClientError.invalidResponse
+            let (startData, startResponse) = try await URLSession.shared.data(for: startRequest)
+            guard let startHTTP = startResponse as? HTTPURLResponse,
+                  (200..<300).contains(startHTTP.statusCode) else {
+                throw LicenseClientError.server("Activation start failed.")
             }
 
-            let payload = try JSONDecoder().decode(ShafayVerifyResponse.self, from: data)
+            struct StartResponse: Decodable {
+                let sessionID: String
+                let challenge: String
+                let expiresAt: String
+                let durationSeconds: Int
 
-            if payload.success == true, payload.status?.lowercased() == "active",
-               let expiresAt = payload.expiresAt, !expiresAt.isEmpty {
-                let saved = StoredShafayLicense(
-                    key: key,
-                    expiresAt: expiresAt,
-                    deviceID: payload.deviceID ?? deviceID
-                )
-                saveStoredLicense(saved)
-                stored = saved
-                displayLicenseKey = key
-                profile = Self.makeProfile(saved)
-                state = .authenticated
-                workspaceUnlocked = true
-                authorityRevision += 1
-                errorMessage = nil
-                return
+                enum CodingKeys: String, CodingKey {
+                    case sessionID = "session_id"
+                    case challenge
+                    case expiresAt = "expires_at"
+                    case durationSeconds = "duration_seconds"
+                }
             }
 
-            if payload.error == "device_limit_reached" || http.statusCode == 403 {
-                throw LicenseClientError.server("Key is already bound to another device.")
+            let started = try JSONDecoder().decode(StartResponse.self, from: startData)
+            let challengeData = Data(base64Encoded: started.challenge) ?? Data(started.challenge.utf8)
+            let signature = try identity.sign(message: challengeData)
+
+            var statusRequest = URLRequest(url: activationStatusURL)
+            statusRequest.httpMethod = "POST"
+            statusRequest.timeoutInterval = 20
+            statusRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            statusRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+            statusRequest.setValue("robo", forHTTPHeaderField: "x-vita-product")
+            statusRequest.httpBody = try JSONSerialization.data(withJSONObject: [
+                "session_id": started.sessionID,
+                "proof_signature": signature,
+                "signature_format": "der"
+            ])
+
+            let (statusData, statusResponse) = try await URLSession.shared.data(for: statusRequest)
+            guard let statusHTTP = statusResponse as? HTTPURLResponse,
+                  (200..<300).contains(statusHTTP.statusCode) else {
+                throw LicenseClientError.server("License verification failed.")
             }
 
-            throw LicenseClientError.server(
-                payload.message ?? payload.error ?? "Invalid License"
+            struct StatusResponse: Decodable {
+                let ok: Bool
+                let status: String
+                let accessToken: String
+                let leaseExpiresAt: String
+                let licenseExpiresAt: String
+
+                enum CodingKeys: String, CodingKey {
+                    case ok, status
+                    case accessToken = "access_token"
+                    case leaseExpiresAt = "lease_expires_at"
+                    case licenseExpiresAt = "license_expires_at"
+                }
+            }
+
+            let verified = try JSONDecoder().decode(StatusResponse.self, from: statusData)
+            guard verified.ok, verified.status.uppercased() == "ACTIVE" else {
+                throw LicenseClientError.server("License is not active.")
+            }
+
+            let saved = StoredShafayLicense(
+                key: key,
+                expiresAt: verified.licenseExpiresAt,
+                deviceID: deviceID,
+                accessToken: verified.accessToken,
+                leaseExpiresAt: verified.leaseExpiresAt
             )
+            saveStoredLicense(saved)
+            stored = saved
+            displayLicenseKey = key
+            profile = Self.makeProfile(saved)
+            state = .authenticated
+            workspaceUnlocked = true
+            authorityRevision += 1
+            errorMessage = nil
         } catch {
             state = .signedOut
             workspaceUnlocked = false
@@ -175,11 +235,35 @@ final class LicenseSessionController: ObservableObject {
         guard hasLiveAuthority else {
             throw LicenseClientError.unauthorized
         }
-        return stored?.key ?? ""
+        guard let token = stored?.accessToken, !token.isEmpty else {
+            throw LicenseClientError.unauthorized
+        }
+        return token
     }
 
     func loginNotice() async -> (message: String, url: URL)? {
-        nil
+        do {
+            var request = URLRequest(url: noticeURL)
+            request.httpMethod = "GET"
+            request.timeoutInterval = 12
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue("robo", forHTTPHeaderField: "x-vita-product")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            struct Notice: Decodable {
+                let enabled: Bool
+                let message: String
+                let url: String
+            }
+            let notice = try JSONDecoder().decode(Notice.self, from: data)
+            guard notice.enabled, let url = URL(string: notice.url) else { return nil }
+            return (notice.message, url)
+        } catch {
+            return nil
+        }
     }
 
     func retrySession() async {
@@ -207,10 +291,20 @@ final class LicenseSessionController: ObservableObject {
     }
 
     func downloadContentPackage(at url: URL) async throws -> Data {
-        guard hasLiveAuthority else {
+        guard hasLiveAuthority, let accessToken = stored?.accessToken else {
             throw LicenseClientError.unauthorized
         }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == apiBaseURL.host?.lowercased() else {
+            throw LicenseClientError.packageInvalid(url.lastPathComponent)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 90
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("robo", forHTTPHeaderField: "x-vita-product")
+        let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
             throw LicenseClientError.server("Patch download failed.")
@@ -239,58 +333,94 @@ final class LicenseSessionController: ObservableObject {
     }
 
     private func verifySavedLicense(_ saved: StoredShafayLicense) async {
-        guard let expiry = Self.parseDate(saved.expiresAt), expiry > Date() else {
-            logout()
-            errorMessage = "License expired."
-            return
-        }
-
         do {
-            let deviceID = UIDevice.current.identifierForVendor?.uuidString ?? ""
-            guard deviceID == saved.deviceID || saved.deviceID.isEmpty else {
-                state = .signedOut
-                workspaceUnlocked = false
-                errorMessage = "Key is already bound to another device."
-                return
-            }
+            let identity = DeviceStamp()
+            let deviceID = try identity.installationID()
+            let deviceHWID = DeviceHWID.value
+            let deviceModel = UIDevice.current.model
+            let osVersion = UIDevice.current.systemVersion
+            let publicKey = try identity.publicKeyBase64()
 
-            var request = URLRequest(url: verifyURL)
-            request.httpMethod = "POST"
-            request.timeoutInterval = 20
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            request.httpBody = try JSONSerialization.data(withJSONObject: [
-                "key": saved.key,
-                "device_id": deviceID,
-                "product_identifier": "freefire"
+            var startRequest = URLRequest(url: activationStartURL)
+            startRequest.httpMethod = "POST"
+            startRequest.timeoutInterval = 20
+            startRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            startRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+            startRequest.setValue("robo", forHTTPHeaderField: "x-vita-product")
+            startRequest.httpBody = try JSONSerialization.data(withJSONObject: [
+                "license_key": saved.key,
+                "device_hwid": deviceHWID,
+                "device_model": deviceModel,
+                "os_version": osVersion,
+                "public_key": publicKey,
+                "public_key_format": "p256-x963-base64"
             ])
 
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw LicenseClientError.invalidResponse
-            }
-
-            let payload = try JSONDecoder().decode(ShafayVerifyResponse.self, from: data)
-            guard payload.success == true,
-                  payload.status?.lowercased() == "active",
-                  let expiresAt = payload.expiresAt,
-                  let refreshed = Self.parseDate(expiresAt),
-                  refreshed > Date() else {
-                if payload.error == "device_limit_reached" || http.statusCode == 403 {
-                    throw LicenseClientError.server("Key is already bound to another device.")
-                }
+            let (startData, startResponse) = try await URLSession.shared.data(for: startRequest)
+            guard let startHTTP = startResponse as? HTTPURLResponse,
+                  (200..<300).contains(startHTTP.statusCode) else {
                 throw LicenseClientError.unauthorized
             }
 
-            let refreshedStored = StoredShafayLicense(
+            struct StartResponse: Decodable {
+                let sessionID: String
+                let challenge: String
+                enum CodingKeys: String, CodingKey {
+                    case sessionID = "session_id"
+                    case challenge
+                }
+            }
+            let started = try JSONDecoder().decode(StartResponse.self, from: startData)
+            let challengeData = Data(base64Encoded: started.challenge) ?? Data(started.challenge.utf8)
+            let signature = try identity.sign(message: challengeData)
+
+            var statusRequest = URLRequest(url: activationStatusURL)
+            statusRequest.httpMethod = "POST"
+            statusRequest.timeoutInterval = 20
+            statusRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            statusRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+            statusRequest.setValue("robo", forHTTPHeaderField: "x-vita-product")
+            statusRequest.httpBody = try JSONSerialization.data(withJSONObject: [
+                "session_id": started.sessionID,
+                "proof_signature": signature,
+                "signature_format": "der"
+            ])
+
+            let (statusData, statusResponse) = try await URLSession.shared.data(for: statusRequest)
+            guard let statusHTTP = statusResponse as? HTTPURLResponse,
+                  (200..<300).contains(statusHTTP.statusCode) else {
+                throw LicenseClientError.unauthorized
+            }
+
+            struct StatusResponse: Decodable {
+                let ok: Bool
+                let status: String
+                let accessToken: String
+                let leaseExpiresAt: String
+                let licenseExpiresAt: String
+                enum CodingKeys: String, CodingKey {
+                    case ok, status
+                    case accessToken = "access_token"
+                    case leaseExpiresAt = "lease_expires_at"
+                    case licenseExpiresAt = "license_expires_at"
+                }
+            }
+            let verified = try JSONDecoder().decode(StatusResponse.self, from: statusData)
+            guard verified.ok, verified.status.uppercased() == "ACTIVE" else {
+                throw LicenseClientError.unauthorized
+            }
+
+            let refreshed = StoredShafayLicense(
                 key: saved.key,
-                expiresAt: expiresAt,
-                deviceID: payload.deviceID ?? saved.deviceID
+                expiresAt: verified.licenseExpiresAt,
+                deviceID: deviceID,
+                accessToken: verified.accessToken,
+                leaseExpiresAt: verified.leaseExpiresAt
             )
-            saveStoredLicense(refreshedStored)
-            stored = refreshedStored
-            profile = Self.makeProfile(refreshedStored)
-            displayLicenseKey = refreshedStored.key
+            saveStoredLicense(refreshed)
+            stored = refreshed
+            profile = Self.makeProfile(refreshed)
+            displayLicenseKey = refreshed.key
             state = .authenticated
             workspaceUnlocked = true
             authorityRevision += 1
