@@ -210,9 +210,12 @@ def main() -> int:
 
     wire = normalize(os.environ.get("LICENSE_SERVER_BASE_URL", "")).encode("utf-8")
     mark = decode_key(normalize(os.environ.get("CONTENT_MANIFEST_PUBLIC_KEY", "")))
-    rsa_part1 = normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART1", ""))
-    rsa_part2 = normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART2", ""))
-    rsa_raw = rsa_part1 + rsa_part2 if rsa_part1 or rsa_part2 else normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY", ""))
+    rsa_parts = [
+        normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART1", "")),
+        normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART2", "")),
+        normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART3", "")),
+    ]
+    rsa_raw = "".join(rsa_parts) if any(rsa_parts) else normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY", ""))
     response = decode_rsa(rsa_raw)
     if os.environ.get("CONFIGURATION") == "Release" or wire or mark or response:
         parsed = urlparse(wire.decode("utf-8"))
