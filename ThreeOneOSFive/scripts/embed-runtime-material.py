@@ -14,42 +14,13 @@ from urllib.parse import urlparse
 
 SALT = bytes(
     (
-        0x6B,
-        0x2E,
-        0xC1,
-        0x94,
-        0x0A,
-        0x57,
-        0xD3,
-        0x18,
-        0xF6,
-        0x41,
-        0x8C,
-        0xB9,
-        0x23,
-        0x7A,
-        0xE0,
-        0x5D,
-        0x11,
-        0xA8,
-        0x3F,
-        0xC6,
-        0x90,
-        0x4B,
-        0x72,
-        0xDE,
-        0x05,
-        0x69,
-        0xB4,
-        0x2C,
-        0x87,
-        0xFA,
-        0x13,
-        0xE5,
+        0x6B, 0x2E, 0xC1, 0x94, 0x0A, 0x57, 0xD3, 0x18,
+        0xF6, 0x41, 0x8C, 0xB9, 0x23, 0x7A, 0xE0, 0x5D,
+        0x11, 0xA8, 0x3F, 0xC6, 0x90, 0x4B, 0x72, 0xDE,
+        0x05, 0x69, 0xB4, 0x2C, 0x87, 0xFA, 0x13, 0xE5,
     )
 )
 
-# Vita builds must use their own host pins; no Gojo fallback.
 FALLBACK_PINS = ()
 
 
@@ -62,6 +33,21 @@ def normalize(value: str) -> str:
         .replace("$(CONTENT_MANIFEST_PUBLIC_KEY)", "")
         .replace("$(RESPONSE_RSA3072_PUBLIC_KEY)", "")
     )
+
+
+def read_xcconfig_values(path: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not path:
+        return values
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                match = re.match(r"^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$", line)
+                if match:
+                    values[match.group(1)] = match.group(2)
+    except OSError:
+        pass
+    return values
 
 
 def cloak(data: bytes) -> list[int]:
@@ -208,19 +194,31 @@ def main() -> int:
         print("usage: embed-runtime-material.py <output.swift>", file=sys.stderr)
         return 2
 
+    xcconfig = read_xcconfig_values(
+        os.path.join(os.environ.get("SRCROOT", ""), "VitaLicensing.xcconfig")
+    )
+
     wire = normalize(os.environ.get("LICENSE_SERVER_BASE_URL", "")).encode("utf-8")
     mark = decode_key(normalize(os.environ.get("CONTENT_MANIFEST_PUBLIC_KEY", "")))
+
+    # Xcode truncates very long build-setting environment values. Read the
+    # RSA fragments directly from the checked-in xcconfig instead.
     rsa_parts = [
-        normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART1", "")),
-        normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART2", "")),
-        normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY_PART3", "")),
+        normalize(xcconfig.get("RESPONSE_RSA3072_PUBLIC_KEY_PART1", "")),
+        normalize(xcconfig.get("RESPONSE_RSA3072_PUBLIC_KEY_PART2", "")),
+        normalize(xcconfig.get("RESPONSE_RSA3072_PUBLIC_KEY_PART3", "")),
     ]
-    rsa_raw = "".join(rsa_parts) if any(rsa_parts) else normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY", ""))
+    if any(rsa_parts):
+        rsa_raw = "".join(rsa_parts)
+    else:
+        rsa_raw = normalize(os.environ.get("RESPONSE_RSA3072_PUBLIC_KEY", ""))
+
     response = decode_rsa(rsa_raw)
     if os.environ.get("CONFIGURATION") == "Release" or wire or mark or response:
         parsed = urlparse(wire.decode("utf-8"))
         if parsed.scheme != "https" or not parsed.hostname or len(mark) != 32 or not response:
             raise SystemExit("Configure the Vita HTTPS URL, Ed25519 public key and RSA public key before building.")
+
     pins = collect_pins(wire.decode("utf-8") if wire else "")
     packed = cloak(wire)
     mid = len(packed) // 2
