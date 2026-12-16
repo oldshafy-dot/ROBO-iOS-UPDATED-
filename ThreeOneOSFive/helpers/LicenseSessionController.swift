@@ -316,6 +316,13 @@ final class LicenseSessionController: ObservableObject {
         }
     }
 
+    func fetchPublicPatchOptions() async throws -> PublicPatchOptionsResponse {
+        guard let api else {
+            throw LicenseClientError.unconfigured("Unavailable.")
+        }
+        return try await api.publicPatchOptions()
+    }
+
     func fetchLatestManifest() async throws -> SignedManifestEnvelope? {
         guard let api else {
             throw LicenseClientError.unconfigured("Unavailable.")
