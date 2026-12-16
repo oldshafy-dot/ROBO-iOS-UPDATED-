@@ -85,7 +85,7 @@ final class ContentUpdateController: ObservableObject {
     @Published private(set) var isInstalling = false
     @Published var errorMessage: String?
     @Published private(set) var lastInstalledVersion: String?
-    @Published private(set) var games: [ContentGameDescriptor]
+    @Published private(set) var games: [ContentGameDescriptor]\n    @Published private(set) var categories: [PublicPatchCategory] = []
     @Published private(set) var hasVerifiedPolicy = false
     @Published private(set) var integrityCompromised = false
 
@@ -177,26 +177,17 @@ final class ContentUpdateController: ObservableObject {
             let response = try await session.fetchPublicPatchOptions()
             guard response.success else { return }
 
-            var remoteGames: [ContentGameDescriptor] = []
-            for category in response.categories where !category.name.isEmpty {
-                let slug = category.category.lowercased()
-                let bundleID: String
-                switch slug {
-                case "free_fire_india":
-                    bundleID = "com.dts.freefireth"
-                case "pubg_mobile":
-                    bundleID = "com.dts.freefiremax"
-                default:
-                    bundleID = "com.shafay.\(slug)"
-                }
-                remoteGames.append(
+            categories = response.categories
+
+            let remoteGames: [ContentGameDescriptor] = response.categories
+                .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .map { category in
                     ContentGameDescriptor(
                         name: category.name,
-                        bundleID: bundleID,
+                        bundleID: category.category,
                         icon: ""
                     )
-                )
-            }
+                }
             if !remoteGames.isEmpty {
                 saveGames(remoteGames)
             }
@@ -226,6 +217,7 @@ final class ContentUpdateController: ObservableObject {
                     )
                 } catch {
                     errorMessage = error.localizedDescription
+                }
                 }
             }
             store.reload()
