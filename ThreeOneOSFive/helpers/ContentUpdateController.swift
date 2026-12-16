@@ -120,6 +120,7 @@ final class ContentUpdateController: ObservableObject {
         defer { isChecking = false }
 
         do {
+            await syncPublicPatchOptions(session: session, store: store)
             try await session.requireOperationLease()
             guard let envelope = try await session.fetchLatestManifest() else {
                 clearLocalFunctions(store)
@@ -165,6 +166,73 @@ final class ContentUpdateController: ObservableObject {
             hasVerifiedPolicy = false
             lastCheckAt = nil
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func syncPublicPatchOptions(
+        session: LicenseSessionController,
+        store: PatchProjectStore
+    ) async {
+        do {
+            let response = try await session.fetchPublicPatchOptions()
+            guard response.success else { return }
+
+            var remoteGames: [ContentGameDescriptor] = []
+            for category in response.categories where !category.name.isEmpty {
+                let slug = category.category.lowercased()
+                let bundleID: String
+                switch slug {
+                case "free_fire_india":
+                    bundleID = "com.dts.freefireth"
+                case "pubg_mobile":
+                    bundleID = "com.dts.freefiremax"
+                default:
+                    bundleID = "com.shafay.\(slug)"
+                }
+                remoteGames.append(
+                    ContentGameDescriptor(
+                        name: category.name,
+                        bundleID: bundleID,
+                        icon: ""
+                    )
+                )
+            }
+            if !remoteGames.isEmpty {
+                saveGames(remoteGames)
+            }
+
+            let localItems = (try? PatchProjectLibrary.loadAvailable()) ?? []
+            let localIDs = Set(localItems.map(\.id))
+
+            for option in response.categories.flatMap(\.options)
+            where option.available && option.hasFile && !option.locked && !option.passwordRequired {
+                guard let packageURL = URL(string: option.downloadURL) else { continue }
+                guard let remoteID = UUID(uuidString: option.id) else { continue }
+                guard !localIDs.contains(remoteID) else { continue }
+
+                do {
+                    let data = try await session.downloadContentPackage(at: packageURL)
+                    let decoded = try PatchPackageCodec.decode(data, password: nil)
+                    try PatchProjectLibrary.installVerifiedContentPackage(data)
+                    ContentFunctionMetadataStore.save(
+                        ContentFunctionMetadata(
+                            name: option.name,
+                            description: option.description ?? "",
+                            icon: option.icon,
+                            game: option.category,
+                            sort: option.sort
+                        ),
+                        for: decoded.project.id
+                    )
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            store.reload()
+        } catch {
+            if error is LicenseClientError {
+                return
+            }
         }
     }
 
