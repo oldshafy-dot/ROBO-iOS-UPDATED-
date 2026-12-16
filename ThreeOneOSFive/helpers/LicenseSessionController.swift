@@ -205,7 +205,7 @@ final class LicenseSessionController: ObservableObject {
                     refreshToken: refreshToken,
                     accessExpiresAt: expiry,
                     profile: LicenseProfile(
-                        licenseID: pending.licenseKey ?? "robo",
+                        licenseID: pending.licenseKey ?? "ROBO",
                         maskedKey: nil,
                         expiresAt: expiry,
                         registeredDevice: Self.hardwareModel(),
