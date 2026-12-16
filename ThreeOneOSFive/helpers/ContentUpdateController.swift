@@ -179,13 +179,13 @@ final class ContentUpdateController: ObservableObject {
 
             categories = response.categories
 
-            let remoteGames: [ContentGameDescriptor] = response.categories
+            let remoteGames = response.categories
                 .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                .map { category in
+                .map {
                     ContentGameDescriptor(
-                        name: category.name,
-                        bundleID: category.category,
-                        icon: ""
+                        name: $0.name,
+                        bundleID: $0.category,
+                        icon: $0.options.first?.icon ?? ""
                     )
                 }
             if !remoteGames.isEmpty {
@@ -195,37 +195,48 @@ final class ContentUpdateController: ObservableObject {
             let localItems = (try? PatchProjectLibrary.loadAvailable()) ?? []
             let localIDs = Set(localItems.map(\.id))
 
-            for option in response.categories.flatMap(\.options)
-            where option.available && option.hasFile && !option.locked && !option.passwordRequired {
-                guard let packageURL = URL(string: option.downloadURL) else { continue }
-                guard let remoteID = UUID(uuidString: option.id) else { continue }
-                guard !localIDs.contains(remoteID) else { continue }
+            for category in response.categories {
+                for option in category.allOptions
+                where option.available && option.hasFile && !option.locked && !option.passwordRequired {
+                    guard let packageURL = URL(string: option.downloadURL),
+                          let remoteID = UUID(uuidString: option.id),
+                          !localIDs.contains(remoteID) else {
+                        continue
+                    }
 
-                do {
-                    let data = try await session.downloadContentPackage(at: packageURL)
-                    let decoded = try PatchPackageCodec.decode(data, password: nil)
-                    try PatchProjectLibrary.installVerifiedContentPackage(data)
-                    ContentFunctionMetadataStore.save(
-                        ContentFunctionMetadata(
-                            name: option.name,
-                            description: option.description ?? "",
-                            icon: option.icon,
-                            game: option.category,
-                            sort: option.sort
-                        ),
-                        for: decoded.project.id
-                    )
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
+                    do {
+                        let data = try await session.downloadContentPackage(at: packageURL)
+                        let decoded = try PatchPackageCodec.decode(data, password: nil)
+                        try PatchProjectLibrary.installVerifiedContentPackage(data)
+                        ContentFunctionMetadataStore.save(
+                            ContentFunctionMetadata(
+                                name: option.name,
+                                description: option.description ?? "",
+                                icon: option.icon,
+                                game: category.category,
+                                category: category.category,
+                                subcategory: findSubcategory(named: option.id, in: category),
+                                sort: option.sort
+                            ),
+                            for: decoded.project.id
+                        )
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
                 }
             }
             store.reload()
         } catch {
-            if error is LicenseClientError {
-                return
+            if !(error is LicenseClientError) {
+                errorMessage = error.localizedDescription
             }
         }
+    }
+
+    private func findSubcategory(named optionID: String, in category: PublicPatchCategory) -> String? {
+        category.subcategories.first {
+            $0.allOptions.contains { $0.id == optionID }
+        }?.name
     }
 
     private func saveGames(_ values: [ContentGameDescriptor]) {
