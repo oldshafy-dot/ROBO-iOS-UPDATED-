@@ -136,7 +136,7 @@ final class LicenseSessionController: ObservableObject {
                 osVersion: UIDevice.current.systemVersion
             )
             let response = try await api.startActivation(request)
-            guard !response.sessionID.isEmpty,
+            guard !response.activationID.isEmpty,
                   !response.challengeID.isEmpty,
                   !response.challenge.isEmpty else {
                 throw LicenseClientError.invalidResponse
