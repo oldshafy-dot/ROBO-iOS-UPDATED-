@@ -282,12 +282,9 @@ final class LicenseSessionController: ObservableObject {
     }
 
     func authorizedAccessToken() async throws -> String {
-        if !hasLiveAuthority || Self.tokenNeedsRefresh(credentials?.accessExpiresAt ?? "") {
-            try await requireOperationLease()
-        }
-        guard hasLiveAuthority,
-              state == .authenticated,
+        guard state == .authenticated,
               let token = credentials?.accessToken,
+              !token.isEmpty,
               !Self.tokenNeedsRefresh(credentials?.accessExpiresAt ?? "") else {
             throw LicenseClientError.unauthorized
         }
@@ -295,15 +292,10 @@ final class LicenseSessionController: ObservableObject {
     }
 
     func requireOperationLease() async throws {
-        guard credentials != nil else {
-            throw LicenseClientError.unauthorized
-        }
-        if Self.tokenNeedsRefresh(credentials?.accessExpiresAt ?? "") {
-            await validateStoredSession()
-        } else {
-            try await attachLease()
-        }
-        guard hasLiveAuthority else {
+        guard state == .authenticated,
+              let token = credentials?.accessToken,
+              !token.isEmpty,
+              !Self.tokenNeedsRefresh(credentials?.accessExpiresAt ?? "") else {
             throw LicenseClientError.unauthorized
         }
     }
