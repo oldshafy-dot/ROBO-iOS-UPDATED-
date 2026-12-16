@@ -356,3 +356,46 @@ extension LicenseProfile {
         return date.formatted(date: .long, time: .shortened)
     }
 }
+
+
+struct PublicPatchOptionsResponse: Decodable {
+    let success: Bool
+    let downloadURLExpiresIn: Int?
+    let categories: [PublicPatchCategory]
+
+    private enum CodingKeys: String, CodingKey {
+        case success
+        case downloadURLExpiresIn = "download_url_expires_in"
+        case categories
+    }
+}
+
+struct PublicPatchCategory: Decodable, Identifiable {
+    let category: String
+    let name: String
+    let options: [PublicPatchOption]
+    var id: String { category }
+}
+
+struct PublicPatchOption: Decodable, Identifiable {
+    let id: String
+    let category: String
+    let name: String
+    let available: Bool
+    let hasFile: Bool
+    let downloadURL: String
+    let description: String?
+    let icon: String?
+    let passwordRequired: Bool
+    let locked: Bool
+    let sort: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, category, name, available
+        case hasFile = "has_file"
+        case downloadURL = "download_url"
+        case description, icon
+        case passwordRequired = "password_required"
+        case locked, sort
+    }
+}
