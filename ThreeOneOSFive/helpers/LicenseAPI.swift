@@ -374,7 +374,7 @@ final class AccessChannel {
 
     private func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
         var outgoing = request
-        outgoing.setValue("robo", forHTTPHeaderField: "x-vita-product")
+        outgoing.setValue("robov2", forHTTPHeaderField: "x-vita-product")
         let box = LicenseSessionBox(
             baseURL: configuration.serverBaseURL,
             pins: configuration.tlsPins
