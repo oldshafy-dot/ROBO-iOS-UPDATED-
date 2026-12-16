@@ -127,7 +127,6 @@ final class ContentUpdateController: ObservableObject {
         defer { isChecking = false }
 
         do {
-            await syncPublicPatchOptions(session: session, store: store)
             try await session.requireOperationLease()
             guard let envelope = try await session.fetchLatestManifest() else {
                 clearLocalFunctions(store)
