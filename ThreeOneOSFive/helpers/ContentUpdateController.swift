@@ -7,6 +7,8 @@ struct ContentFunctionMetadata: Codable, Equatable {
     let description: String
     let icon: String?
     let game: String?
+    let category: String?
+    let subcategory: String?
     let sort: Int?
 
     init(
@@ -14,12 +16,16 @@ struct ContentFunctionMetadata: Codable, Equatable {
         description: String,
         icon: String? = nil,
         game: String? = nil,
+        category: String? = nil,
+        subcategory: String? = nil,
         sort: Int? = nil
     ) {
         self.name = name
         self.description = description
         self.icon = icon
         self.game = game
+        self.category = category
+        self.subcategory = subcategory
         self.sort = sort
     }
 
