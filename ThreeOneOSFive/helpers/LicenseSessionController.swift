@@ -128,24 +128,25 @@ final class LicenseSessionController: ObservableObject {
         errorMessage = nil
         defer { isWorking = false }
         do {
-            let installationID = try identity.installationID()
             let request = ActivationStartRequest(
                 licenseKey: key,
+                devicePublicKey: try identity.publicKeyBase64(),
                 deviceModel: Self.hardwareModel(),
-                systemVersion: UIDevice.current.systemVersion,
-                systemBuild: AppInfo.osBuild,
-                appVersion: Bundle.main.clientAppVersion,
-                appBuild: Bundle.main.clientAppBuild,
-                installationID: installationID,
-                deviceHwid: DeviceHWID.value,
-                publicKey: try identity.publicKeyBase64()
+                osVersion: UIDevice.current.systemVersion
             )
-            let pending = try await api.startActivation(request)
-            guard !pending.activationID.isEmpty,
-                  !pending.pollToken.isEmpty,
-                  !pending.challengeID.isEmpty else {
+            let response = try await api.startActivation(request)
+            guard !response.sessionID.isEmpty,
+                  !response.challengeID.isEmpty,
+                  !response.challenge.isEmpty else {
                 throw LicenseClientError.invalidResponse
             }
+            let pending = PendingActivation(
+                sessionID: response.sessionID,
+                challengeID: response.challengeID,
+                challenge: response.challenge,
+                expiresAt: response.expiresAt,
+                licenseKey: key
+            )
             _ = try identity.sign(base64Challenge: pending.challenge)
             try saveSecureValue(pending, account: pendingAccount)
             pendingActivation = pending
