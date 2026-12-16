@@ -25,7 +25,6 @@ struct OperationLease: Decodable {
     private enum CodingKeys: String, CodingKey {
         case lease
         case expiresAt = "expires_at"
-        case licenseKey = "license_key"
     }
 }
 
@@ -123,6 +122,7 @@ struct PendingActivation: Codable, Equatable {
         case challengeID = "challenge_id"
         case challenge
         case expiresAt = "expires_at"
+        case licenseKey = "license_key"
     }
 }
 
