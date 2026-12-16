@@ -10,7 +10,7 @@ struct ContentView: View {
     @Environment(\.openURL) private var openURL
     @StateObject private var controller = VitaPatchController()
     @State private var tab: VitaTab = .home
-    @State private var selectedGameID: String?
+    @State private var selectedGameID: String?\n    @State private var selectedSubcategoryID: String?
     @State private var pendingPatchID: UUID?
     @State private var pendingOpen: Bool?
     @State private var showNotice = true
@@ -27,11 +27,24 @@ struct ContentView: View {
         return availableGames.first(where: { $0.id == selectedGameID })
     }
 
+    private var selectedCategory: PublicPatchCategory? {
+        guard let selectedGameID else { return nil }
+        return contentUpdates.categories.first(where: { $0.category == selectedGameID })
+    }
+
+    private var selectedSubcategory: PublicPatchSubcategory? {
+        guard let selectedSubcategoryID else { return nil }
+        return selectedCategory?.subcategories.first(where: { $0.id == selectedSubcategoryID })
+    }
+
     private func items(for game: ContentGameDescriptor) -> [PatchLibraryItem] {
         items
             .filter { item in
-                ContentFunctionMetadataStore.metadata(for: item.id)?.gameSlug ?? "free-fire"
-                    == game.slug
+                guard let metadata = ContentFunctionMetadataStore.metadata(for: item.id),
+                      metadata.gameSlug == game.slug else { return false }
+                guard let selectedSubcategoryID else { return true }
+                return metadata.subcategory == selectedSubcategoryID
+                    || metadata.subcategory == selectedCategory?.subcategories.first(where: { $0.id == selectedSubcategoryID })?.name
             }
             .sorted { left, right in
                 let leftSort = ContentFunctionMetadataStore.metadata(for: left.id)?.sort ?? .max
@@ -153,6 +166,7 @@ struct ContentView: View {
                 ForEach(availableGames) { game in
                     Button {
                         selectedGameID = game.id
+                        selectedSubcategoryID = nil
                     } label: {
                         HStack(spacing: 14) {
                             ContentGameIcon(game: game, size: 52)
@@ -193,27 +207,75 @@ struct ContentView: View {
     }
 
     private func functionPage(for game: ContentGameDescriptor) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+        let subcategories = selectedCategory?.subcategories ?? []
+        let hasSubcategories = !subcategories.isEmpty
+
+        return VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
                 ContentGameIcon(game: game, size: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(game.name)
                         .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(.white)
-                    Text("FUNCTIONS")
+                    Text(selectedSubcategory == nil && hasSubcategories ? "CATEGORIES" : "FUNCTIONS")
                         .font(.system(size: 11, weight: .bold))
                         .tracking(1.0)
                         .foregroundStyle(AppTheme.accent)
                 }
                 Spacer()
-                Button("Change") { selectedGameID = nil }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
+                Button("Change") {
+                    selectedGameID = nil
+                    selectedSubcategoryID = nil
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(AppTheme.accent)
             }
             banner
-            functionList(items(for: game))
+
+            if hasSubcategories && selectedSubcategory == nil {
+                subcategoryList(subcategories)
+            } else {
+                functionList(items(for: game))
+            }
         }
     }
+
+    private func subcategoryList(_ rows: [PublicPatchSubcategory]) -> some View {
+        VStack(spacing: 12) {
+            ForEach(rows) { subcategory in
+                Button {
+                    selectedSubcategoryID = subcategory.id
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "square.grid.2x2.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(AppTheme.accent)
+                            .frame(width: 42, height: 42)
+                            .background(AppTheme.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(subcategory.name)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            let count = subcategory.allOptions.count
+                            Text(count == 0 ? "No functions" : "\(count) functions")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(AppTheme.secondaryText)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .background(AppTheme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
 
     private var banner: some View {
         VitaBannerVideo(isPlaying: true)
