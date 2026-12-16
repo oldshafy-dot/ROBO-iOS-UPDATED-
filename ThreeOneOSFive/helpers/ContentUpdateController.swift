@@ -91,7 +91,8 @@ final class ContentUpdateController: ObservableObject {
     @Published private(set) var isInstalling = false
     @Published var errorMessage: String?
     @Published private(set) var lastInstalledVersion: String?
-    @Published private(set) var games: [ContentGameDescriptor]\n    @Published private(set) var categories: [PublicPatchCategory] = []
+    @Published private(set) var games: [ContentGameDescriptor] = []
+    @Published private(set) var categories: [PublicPatchCategory] = []
     @Published private(set) var hasVerifiedPolicy = false
     @Published private(set) var integrityCompromised = false
 
