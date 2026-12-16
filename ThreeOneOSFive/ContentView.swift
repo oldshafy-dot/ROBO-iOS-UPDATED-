@@ -40,7 +40,7 @@ struct ContentView: View {
 
     private func items(for game: ContentGameDescriptor) -> [PatchLibraryItem] {
         items
-            .filter { item in
+            .filter { (item: PatchLibraryItem) -> Bool in
                 guard let metadata = ContentFunctionMetadataStore.metadata(for: item.id),
                       metadata.gameSlug == game.slug else { return false }
                 guard let selectedSubcategoryID else { return true }
