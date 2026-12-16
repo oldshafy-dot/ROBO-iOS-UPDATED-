@@ -120,7 +120,7 @@ final class LicenseSessionController: ObservableObject {
         guard !isWorking, let api else { return }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, key.utf8.count <= 512 else {
-            errorMessage = "Invalid License"
+            errorMessage = "Please enter a license key."
             return
         }
 
@@ -130,7 +130,8 @@ final class LicenseSessionController: ObservableObject {
         do {
             let request = ActivationStartRequest(
                 licenseKey: key,
-                devicePublicKey: try identity.publicKeyBase64(),
+                publicKey: try identity.publicKeyBase64(),
+                deviceHWID: try identity.installationID(),
                 deviceModel: Self.hardwareModel(),
                 osVersion: UIDevice.current.systemVersion
             )
@@ -141,7 +142,7 @@ final class LicenseSessionController: ObservableObject {
                 throw LicenseClientError.invalidResponse
             }
             let pending = PendingActivation(
-                sessionID: response.sessionID,
+                activationID: response.activationID,
                 challengeID: response.challengeID,
                 challenge: response.challenge,
                 expiresAt: response.expiresAt,
@@ -186,13 +187,13 @@ final class LicenseSessionController: ObservableObject {
 
         do {
             let request = ActivationStatusRequest(
-                sessionID: pending.sessionID,
-                challengeResponse: try identity.sign(base64Challenge: pending.challenge)
+                activationID: pending.activationID,
+                proofSignature: try identity.sign(base64Challenge: pending.challenge)
             )
             let response = try await api.activationStatus(request)
             switch response.status.lowercased() {
             case "active", "activated", "complete":
-                guard let token = response.token,
+                guard let token = response.accessToken,
                       let refreshToken = response.refreshToken,
                       !token.isEmpty,
                       !refreshToken.isEmpty else {
@@ -659,19 +660,6 @@ final class LicenseSessionController: ObservableObject {
 
     private static func friendlyLicenseMessage(_ raw: String) -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = text.lowercased()
-        if text.isEmpty
-            || lower.contains("too small")
-            || lower.contains("too big")
-            || lower.contains("expected")
-            || lower.contains("invalid string")
-            || lower.contains("invalid type")
-            || lower.contains("required")
-            || lower.contains("invalid request")
-            || lower.contains("enter a valid")
-            || lower.contains("invalid license") {
-            return "Invalid License"
-        }
-        return text
+        return text.isEmpty ? "The licensing server returned an unexpected error." : text
     }
 }
