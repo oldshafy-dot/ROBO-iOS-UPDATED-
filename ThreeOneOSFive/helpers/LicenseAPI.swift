@@ -22,7 +22,38 @@ private final class LicenseRedirectDelegate: NSObject, URLSessionTaskDelegate {
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        completionHandler(isAllowed(request.url) ? request : nil)
+        guard response.statusCode == 307 || response.statusCode == 308 else {
+            completionHandler(isAllowed(request.url) ? request : nil)
+            return
+        }
+
+        guard let destination = request.url, isAllowed(destination) else {
+            let original = task.originalRequest?.url?.absoluteString ?? "<unknown>"
+            let location = response.value(forHTTPHeaderField: "Location") ?? "<missing>"
+            NSLog("ROBO license redirect rejected: status=%ld original=%@ location=%@",
+                  response.statusCode, original, location)
+            completionHandler(nil)
+            return
+        }
+
+        var redirected = request
+        if let original = task.originalRequest {
+            redirected.httpMethod = original.httpMethod
+            redirected.httpBody = original.httpBody
+            if let headers = original.allHTTPHeaderFields {
+                for (field, value) in headers where
+                    !field.caseInsensitiveCompare("Host").isOrderedSame &&
+                    !field.caseInsensitiveCompare("Content-Length").isOrderedSame {
+                    redirected.setValue(value, forHTTPHeaderField: field)
+                }
+            }
+        }
+
+        let originalURL = task.originalRequest?.url?.absoluteString ?? "<unknown>"
+        let location = response.value(forHTTPHeaderField: "Location") ?? destination.absoluteString
+        NSLog("ROBO license redirect followed: status=%ld original=%@ location=%@ method=%@",
+              response.statusCode, originalURL, location, redirected.httpMethod ?? "<unknown>")
+        completionHandler(redirected)
     }
 
     func urlSession(
@@ -130,7 +161,7 @@ final class AccessChannel {
     func startActivation(_ request: ActivationStartRequest) async throws -> PendingActivation {
         try await plainSend(
             method: "POST",
-            path: "api/apps/ROBO/v1/activation/start",
+            path: "api/v1/activation/start",
             body: request
         )
     }
@@ -140,7 +171,7 @@ final class AccessChannel {
     ) async throws -> ActivationStatusResponse {
         try await plainSend(
             method: "POST",
-            path: "api/apps/ROBO/v1/activation/status",
+            path: "api/v1/activation/status",
             body: request
         )
     }
