@@ -354,7 +354,56 @@ struct PublicPatchCategory: Decodable, Identifiable {
     let category: String
     let name: String
     let options: [PublicPatchOption]
+    let subcategories: [PublicPatchSubcategory]
+
     var id: String { category }
+
+    private enum CodingKeys: String, CodingKey {
+        case category
+        case name
+        case options
+        case subcategories
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        category = try container.decode(String.self, forKey: .category)
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? category
+        options = try container.decodeIfPresent([PublicPatchOption].self, forKey: .options) ?? []
+        subcategories = try container.decodeIfPresent([PublicPatchSubcategory].self, forKey: .subcategories) ?? []
+    }
+
+    var allOptions: [PublicPatchOption] {
+        options + subcategories.flatMap(\.allOptions)
+    }
+}
+
+struct PublicPatchSubcategory: Decodable, Identifiable {
+    let category: String
+    let name: String
+    let options: [PublicPatchOption]
+    let subcategories: [PublicPatchSubcategory]
+
+    var id: String { category }
+
+    private enum CodingKeys: String, CodingKey {
+        case category
+        case name
+        case options
+        case subcategories
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        category = try container.decode(String.self, forKey: .category)
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? category
+        options = try container.decodeIfPresent([PublicPatchOption].self, forKey: .options) ?? []
+        subcategories = try container.decodeIfPresent([PublicPatchSubcategory].self, forKey: .subcategories) ?? []
+    }
+
+    var allOptions: [PublicPatchOption] {
+        options + subcategories.flatMap(\.allOptions)
+    }
 }
 
 struct PublicPatchOption: Decodable, Identifiable {
