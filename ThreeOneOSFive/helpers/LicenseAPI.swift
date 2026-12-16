@@ -161,7 +161,7 @@ final class AccessChannel {
     func startActivation(_ request: ActivationStartRequest) async throws -> PendingActivation {
         try await plainSend(
             method: "POST",
-            path: "api/v1/activation/start",
+            path: "api/v1/activation/start/",
             body: request
         )
     }
@@ -171,7 +171,7 @@ final class AccessChannel {
     ) async throws -> ActivationStatusResponse {
         try await plainSend(
             method: "POST",
-            path: "api/v1/activation/status",
+            path: "api/v1/activation/status/",
             body: request
         )
     }
