@@ -132,7 +132,7 @@ final class AccessChannel {
 
     func loginNotice() async -> LoginNoticePayload? {
         do {
-            var request = URLRequest(url: try endpoint(path: "api/apps/ROBO/v1/notice"))
+            var request = URLRequest(url: try endpoint(path: "notice"))
             request.httpMethod = "GET"
             request.timeoutInterval = 12
             request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -147,8 +147,7 @@ final class AccessChannel {
 
     func publicPatchOptions() async throws -> PublicPatchOptionsResponse {
         var request = URLRequest(url: try endpoint(
-            path: "api/public/v1/patch/options",
-            query: [URLQueryItem(name: "app", value: "ROBO")]
+            path: "content/latest"
         ))
         request.httpMethod = "GET"
         request.timeoutInterval = 30
@@ -161,7 +160,7 @@ final class AccessChannel {
     func startActivation(_ request: ActivationStartRequest) async throws -> PendingActivation {
         try await plainSend(
             method: "POST",
-            path: "api/v1/activation/start/",
+            path: "activation/start",
             body: request
         )
     }
@@ -171,7 +170,7 @@ final class AccessChannel {
     ) async throws -> ActivationStatusResponse {
         try await plainSend(
             method: "POST",
-            path: "api/v1/activation/status/",
+            path: "activation/status",
             body: request
         )
     }
@@ -262,10 +261,7 @@ final class AccessChannel {
         appBuild: String
     ) async throws -> SignedManifestEnvelope? {
         var request = URLRequest(url: try endpoint(
-            path: Self.route([
-                0x2A, 0x6A, 0x7D, 0x2A, 0x2F, 0x11, 0x02, 0x08, 0x0A, 0x17,
-                0x35, 0x7D, 0x69, 0x73, 0x5B, 0x46, 0x58
-            ]),
+            path: "content/latest",
             query: [
                 URLQueryItem(name: "app_version", value: appVersion),
                 URLQueryItem(name: "app_build", value: appBuild)
