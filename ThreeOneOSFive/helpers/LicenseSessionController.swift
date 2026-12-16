@@ -185,18 +185,32 @@ final class LicenseSessionController: ObservableObject {
 
         do {
             let request = ActivationStatusRequest(
-                activationID: pending.activationID,
-                pollToken: pending.pollToken,
-                installationID: try identity.installationID(),
-                challengeID: pending.challengeID,
-                proofSignature: try identity.sign(base64Challenge: pending.challenge)
+                sessionID: pending.sessionID,
+                challengeResponse: try identity.sign(base64Challenge: pending.challenge)
             )
             let response = try await api.activationStatus(request)
             switch response.status.lowercased() {
             case "active", "activated", "complete":
-                guard let newCredentials = response.credentials else {
+                guard let token = response.token,
+                      let refreshToken = response.refreshToken,
+                      !token.isEmpty,
+                      !refreshToken.isEmpty else {
                     throw LicenseClientError.invalidResponse
                 }
+                let expiry = pending.expiresAt
+                    ?? ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+                let newCredentials = LicenseCredentials(
+                    accessToken: token,
+                    refreshToken: refreshToken,
+                    accessExpiresAt: expiry,
+                    profile: LicenseProfile(
+                        licenseID: pending.licenseKey ?? "ROBO",
+                        maskedKey: nil,
+                        expiresAt: expiry,
+                        registeredDevice: Self.hardwareModel(),
+                        udid: nil
+                    )
+                )
                 try await finishAuthorization(credentials: newCredentials)
             default:
                 abandonPendingActivation(
