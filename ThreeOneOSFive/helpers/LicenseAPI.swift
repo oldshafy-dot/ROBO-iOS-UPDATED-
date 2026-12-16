@@ -101,7 +101,7 @@ final class AccessChannel {
 
     func loginNotice() async -> LoginNoticePayload? {
         do {
-            var request = URLRequest(url: try endpoint(path: "api/apps/robo/v1/notice"))
+            var request = URLRequest(url: try endpoint(path: "api/apps/ROBO/v1/notice"))
             request.httpMethod = "GET"
             request.timeoutInterval = 12
             request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -117,7 +117,7 @@ final class AccessChannel {
     func publicPatchOptions() async throws -> PublicPatchOptionsResponse {
         var request = URLRequest(url: try endpoint(
             path: "api/public/v1/patch/options",
-            query: [URLQueryItem(name: "app", value: "robo")]
+            query: [URLQueryItem(name: "app", value: "ROBO")]
         ))
         request.httpMethod = "GET"
         request.timeoutInterval = 30
@@ -130,7 +130,7 @@ final class AccessChannel {
     func startActivation(_ request: ActivationStartRequest) async throws -> PendingActivation {
         try await plainSend(
             method: "POST",
-            path: "api/apps/robo/v1/activation/start",
+            path: "api/apps/ROBO/v1/activation/start",
             body: request
         )
     }
@@ -140,7 +140,7 @@ final class AccessChannel {
     ) async throws -> ActivationStatusResponse {
         try await plainSend(
             method: "POST",
-            path: "api/apps/robo/v1/activation/status",
+            path: "api/apps/ROBO/v1/activation/status",
             body: request
         )
     }
