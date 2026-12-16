@@ -10,7 +10,8 @@ struct ContentView: View {
     @Environment(\.openURL) private var openURL
     @StateObject private var controller = VitaPatchController()
     @State private var tab: VitaTab = .home
-    @State private var selectedGameID: String?\n    @State private var selectedSubcategoryID: String?
+    @State private var selectedGameID: String?
+    @State private var selectedSubcategoryID: String?
     @State private var pendingPatchID: UUID?
     @State private var pendingOpen: Bool?
     @State private var showNotice = true
