@@ -128,28 +128,20 @@ final class AccessChannel {
     }
 
     func startActivation(_ request: ActivationStartRequest) async throws -> PendingActivation {
-        try await send(
+        try await plainSend(
             method: "POST",
-            path: Self.route([
-                0x2A, 0x6A, 0x7D, 0x28, 0x23, 0x0B, 0x1F, 0x1B, 0x05, 0x17,
-                0x73, 0x7E, 0x66, 0x28, 0x4D, 0x41, 0x4D, 0x59, 0x56
-            ]),
-            body: request,
-            bearer: nil
+            path: "api/apps/ROBO/v1/activation/start",
+            body: request
         )
     }
 
     func activationStatus(
         _ request: ActivationStatusRequest
     ) async throws -> ActivationStatusResponse {
-        try await send(
+        try await plainSend(
             method: "POST",
-            path: Self.route([
-                0x2A, 0x6A, 0x7D, 0x28, 0x23, 0x0B, 0x1F, 0x1B, 0x05, 0x17,
-                0x73, 0x7E, 0x66, 0x28, 0x4D, 0x41, 0x4D, 0x5F, 0x57, 0xAA
-            ]),
-            body: request,
-            bearer: nil
+            path: "api/apps/ROBO/v1/activation/status",
+            body: request
         )
     }
 
@@ -292,6 +284,26 @@ final class AccessChannel {
         }
         try validate(response: response, data: data)
         return data
+    }
+
+    private func plainSend<Request: Encodable, Response: Decodable>(
+        method: String,
+        path: String,
+        body: Request
+    ) async throws -> Response {
+        var request = URLRequest(url: try endpoint(path: path))
+        request.httpMethod = method
+        request.timeoutInterval = 30
+        request.httpBody = try encoder.encode(body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await perform(request)
+        try validate(response: response, data: data)
+        do {
+            return try decoder.decode(Response.self, from: data)
+        } catch {
+            throw LicenseClientError.invalidResponse
+        }
     }
 
     private func send<Request: Encodable, Response: Decodable>(
