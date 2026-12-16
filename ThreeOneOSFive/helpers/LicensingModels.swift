@@ -111,54 +111,93 @@ struct LicenseCredentials: Codable, Equatable {
 }
 
 struct PendingActivation: Codable, Equatable {
-    let sessionID: String
+    let activationID: String
     let challengeID: String
     let challenge: String
     let expiresAt: String?
     let licenseKey: String?
 
     private enum CodingKeys: String, CodingKey {
-        case sessionID = "session_id"
+        case activationID = "activation_id"
+        case legacySessionID = "session_id"
         case challengeID = "challenge_id"
         case challenge
         case expiresAt = "expires_at"
         case licenseKey = "license_key"
     }
+
+    init(activationID: String, challengeID: String, challenge: String, expiresAt: String?, licenseKey: String?) {
+        self.activationID = activationID
+        self.challengeID = challengeID
+        self.challenge = challenge
+        self.expiresAt = expiresAt
+        self.licenseKey = licenseKey
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        activationID = try c.decodeIfPresent(String.self, forKey: .activationID)
+            ?? c.decode(String.self, forKey: .legacySessionID)
+        challengeID = try c.decode(String.self, forKey: .challengeID)
+        challenge = try c.decode(String.self, forKey: .challenge)
+        expiresAt = try c.decodeIfPresent(String.self, forKey: .expiresAt)
+        licenseKey = try c.decodeIfPresent(String.self, forKey: .licenseKey)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(activationID, forKey: .activationID)
+        try c.encode(challengeID, forKey: .challengeID)
+        try c.encode(challenge, forKey: .challenge)
+        try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try c.encodeIfPresent(licenseKey, forKey: .licenseKey)
+    }
 }
 
 struct ActivationStartRequest: Encodable {
     let licenseKey: String
-    let devicePublicKey: String
+    let publicKey: String
+    let deviceHWID: String
     let deviceModel: String
     let osVersion: String
 
     private enum CodingKeys: String, CodingKey {
         case licenseKey = "license_key"
-        case devicePublicKey = "device_public_key"
+        case publicKey = "public_key"
+        case deviceHWID = "device_hwid"
         case deviceModel = "device_model"
         case osVersion = "os_version"
     }
 }
 
 struct ActivationStatusRequest: Encodable {
-    let sessionID: String
-    let challengeResponse: String
+    let activationID: String
+    let proofSignature: String
 
     private enum CodingKeys: String, CodingKey {
-        case sessionID = "session_id"
-        case challengeResponse = "challenge_response"
+        case activationID = "activation_id"
+        case proofSignature = "proof_signature"
     }
 }
 
 struct ActivationStatusResponse: Decodable {
     let status: String
-    let token: String?
+    let accessToken: String?
     let refreshToken: String?
 
     private enum CodingKeys: String, CodingKey {
         case status
-        case token
+        case accessToken = "access_token"
+        case legacyToken = "token"
         case refreshToken = "refresh_token"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = try c.decode(String.self, forKey: .status)
+        accessToken = try c.decodeIfPresent(String.self, forKey: .accessToken)
+            ?? c.decodeIfPresent(String.self, forKey: .legacyToken)
+        refreshToken = try c.decodeIfPresent(String.self, forKey: .refreshToken)
     }
 }
 
