@@ -42,8 +42,8 @@ private final class LicenseRedirectDelegate: NSObject, URLSessionTaskDelegate {
             redirected.httpBody = original.httpBody
             if let headers = original.allHTTPHeaderFields {
                 for (field, value) in headers where
-                    !field.caseInsensitiveCompare("Host").isOrderedSame &&
-                    !field.caseInsensitiveCompare("Content-Length").isOrderedSame {
+                    field.caseInsensitiveCompare("Host") != .orderedSame &&
+                    field.caseInsensitiveCompare("Content-Length") != .orderedSame {
                     redirected.setValue(value, forHTTPHeaderField: field)
                 }
             }
