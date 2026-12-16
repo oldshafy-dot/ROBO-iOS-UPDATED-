@@ -111,74 +111,52 @@ struct LicenseCredentials: Codable, Equatable {
 }
 
 struct PendingActivation: Codable, Equatable {
-    let activationID: String
-    let pollToken: String
+    let sessionID: String
     let challengeID: String
     let challenge: String
+    let expiresAt: String?
 
     private enum CodingKeys: String, CodingKey {
-        case activationID = "activation_id"
-        case pollToken = "poll_token"
+        case sessionID = "session_id"
         case challengeID = "challenge_id"
         case challenge
+        case expiresAt = "expires_at"
     }
 }
 
 struct ActivationStartRequest: Encodable {
     let licenseKey: String
+    let devicePublicKey: String
     let deviceModel: String
-    let systemVersion: String
-    let systemBuild: String
-    let appVersion: String
-    let appBuild: String
-    let installationID: String
-    let deviceHwid: String
-    let publicKey: String
-    let publicKeyFormat = "p256-x963-base64"
+    let osVersion: String
 
     private enum CodingKeys: String, CodingKey {
         case licenseKey = "license_key"
+        case devicePublicKey = "device_public_key"
         case deviceModel = "device_model"
-        case systemVersion = "system_version"
-        case systemBuild = "system_build"
-        case appVersion = "app_version"
-        case appBuild = "app_build"
-        case installationID = "installation_id"
-        case deviceHwid = "device_hwid"
-        case publicKey = "public_key"
-        case publicKeyFormat = "public_key_format"
+        case osVersion = "os_version"
     }
 }
 
 struct ActivationStatusRequest: Encodable {
-    let activationID: String
-    let pollToken: String
-    let installationID: String
-    let challengeID: String
-    let proofSignature: String
-    let proofSignatureFormat = "ecdsa-p256-sha256-der-base64"
+    let sessionID: String
+    let challengeResponse: String
 
     private enum CodingKeys: String, CodingKey {
-        case activationID = "activation_id"
-        case pollToken = "poll_token"
-        case installationID = "installation_id"
-        case challengeID = "challenge_id"
-        case proofSignature = "proof_signature"
-        case proofSignatureFormat = "proof_signature_format"
+        case sessionID = "session_id"
+        case challengeResponse = "challenge_response"
     }
 }
 
 struct ActivationStatusResponse: Decodable {
     let status: String
-    let challengeID: String?
-    let challenge: String?
-    let credentials: LicenseCredentials?
+    let token: String?
+    let refreshToken: String?
 
     private enum CodingKeys: String, CodingKey {
         case status
-        case challengeID = "challenge_id"
-        case challenge
-        case credentials
+        case token
+        case refreshToken = "refresh_token"
     }
 }
 
